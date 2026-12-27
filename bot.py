@@ -61,9 +61,16 @@ def http_json(url, api_key=None, payload=None, method=None):
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     data = json.dumps(payload).encode() if payload is not None else None
-    request = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read().decode())
+    headers["Accept-Encoding"] = "identity"
+    last = None
+    for _ in range(6):
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read().decode())
+        except Exception as exc:  # IncompleteRead on chunked responses
+            last = exc
+    raise last
 
 
 def predicted_symbol(slug, side, token):
