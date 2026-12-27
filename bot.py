@@ -61,16 +61,21 @@ def http_json(url, api_key=None, payload=None, method=None):
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     data = json.dumps(payload).encode() if payload is not None else None
-    headers["Accept-Encoding"] = "identity"
-    last = None
-    for _ in range(6):
-        request = urllib.request.Request(url, data=data, headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                return json.loads(response.read().decode())
-        except Exception as exc:  # IncompleteRead on chunked responses
-            last = exc
-    raise last
+    # urllib hits IncompleteRead on this API's chunked responses; curl is reliable.
+    import subprocess
+
+    cmd = ["curl", "-sS", "--max-time", "30", "-H", "Accept: application/json"]
+    if api_key:
+        cmd += ["-H", f"Authorization: Bearer {api_key}"]
+    if data is not None:
+        cmd += ["-H", "Content-Type: application/json", "--data-binary", data.decode()]
+    if method:
+        cmd += ["-X", method]
+    cmd.append(url)
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=40)
+    if out.returncode != 0:
+        raise RuntimeError(out.stderr.strip()[:300])
+    return json.loads(out.stdout)
 
 
 def predicted_symbol(slug, side, token):
